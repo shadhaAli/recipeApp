@@ -1,0 +1,5 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>🏠 Welcome, {{ request.user.username }}!</h2>
+<p>Go to <a href="/admin/">Admin</a> to add recipes and pantry items.</p>
+{% endblock %}

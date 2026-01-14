@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% block content %}
+<h1>{{ recipe.title }}</h1>
+<p><strong>By:</strong> {{ recipe.author.username }}</p>
+<p><strong>Prep:</strong> {{ recipe.prep_time }} min | <strong>Cook:</strong> {{ recipe.cook_time }} min</p>
+<p><strong>Servings:</strong> {{ recipe.servings }}</p>
+<p><strong>Cuisine:</strong> {{ recipe.cuisine|default:"-" }} | <strong>Diet:</strong> {{ recipe.diet|default:"-" }}</p>
+<h3>Description</h3>
+<p>{{ recipe.description }}</p>
+<h3>Instructions</h3>
+<pre>{{ recipe.instructions }}</pre>
+<a href="{% url 'recipe_update' recipe.pk %}" style="display:inline-block;background:#e67e22;color:white;padding:0.5rem 1rem;text-decoration:none;border-radius:4px">✏️ Edit</a>
+<a href="{% url 'recipe_list' %}" style="display:inline-block;background:#95a5a6;color:white;padding:0.5rem 1rem;text-decoration:none;border-radius:4px;margin-left:0.5rem">← Back</a>
+{% endblock %}

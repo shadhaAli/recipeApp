@@ -1,0 +1,9 @@
+This Smart Recipe Organizer is a Django web application designed to help users answer “What’s for dinner?” by recommending recipes based on ingredients they already have.
+
+I followed the Model-View-Template (MVT) pattern: models define the database (Recipe, Ingredient, PantryItem); views handle logic like saving recipes and generating suggestions using Python set operations; templates provide a clean HTML interface.
+
+Django was chosen for its built-in admin panel (for quick data entry), ORM (to avoid raw SQL), and security features (CSRF, authentication). SQLite serves as the database — it requires zero setup, stores data in a single file, and is perfect for MVP development.
+
+The smart recommendation feature works by comparing the user’s pantry ingredients with each recipe’s ingredients; if at least two match, the recipe is suggested. Though this MVP focuses on core functionality (recipe collection, pantry tracking, and suggestions), the architecture supports future features like meal planning calendars and automatic shopping lists.
+
+All code is modular, documented, and runnable — demonstrating full-stack Python development skills.

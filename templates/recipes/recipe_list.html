@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>📚 My Recipes ({{ recipes|length }})</h2>
+<a href="{% url 'recipe_create' %}" style="display:inline-block;background:#3498db;color:white;padding:0.5rem 1rem;text-decoration:none;border-radius:4px">+ Add Recipe</a>
+<ul>
+{% for recipe in recipes %}
+    <li>
+        <h3>{{ recipe.title }}</h3>
+        <p>{{ recipe.description|truncatewords:10 }}</p>
+        <a href="{% url 'recipe_detail' recipe.pk %}">View</a>
+    </li>
+{% empty %}
+    <li>No recipes yet.</li>
+{% endfor %}
+</ul>
+{% endblock %}

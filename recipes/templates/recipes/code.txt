@@ -1,0 +1,605 @@
+========================================
+SMART RECIPE ORGANIZER – FULL SOURCE CODE
+========================================
+Project: recipe-app
+Path: C:\Users\shadh\OneDrive\سطح المكتب\recipe-app
+Django 5.2.9 | Python 3.11.9 | SQLite
+
+────────────────────────────────────────
+📁 FILE STRUCTURE (for reference)
+────────────────────────────────────────
+recipe-app/
+├── manage.py
+├── db.sqlite3                     ← included separately
+├── requirements.txt
+├── smart_recipe/
+│   ├── __init__.py
+│   ├── settings.py
+│   ├── urls.py
+│   └── wsgi.py
+├── recipes/
+│   ├── __init__.py
+│   ├── admin.py
+│   ├── apps.py
+│   ├── models.py
+│   ├── urls.py
+│   ├── views.py
+│   └── templates/
+│       └── recipes/
+│           ├── recipe_list.html
+│           ├── recipe_detail.html
+│           └── recipe_form.html
+├── templates/
+│   ├── base.html
+│   └── home.html
+└── static/
+    └── css/
+        └── style.css
+
+────────────────────────────────────────
+📄 requirements.txt
+────────────────────────────────────────
+Django==5.2.9
+
+────────────────────────────────────────
+📄 smart_recipe/settings.py (key parts)
+────────────────────────────────────────
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+INSTALLED_APPS = [
+    'django.contrib.admin',
+    'django.contrib.auth',
+    'django.contrib.contenttypes',
+    'django.contrib.sessions',
+    'django.contrib.messages',
+    'django.contrib.staticfiles',
+    'recipes',
+]
+
+TEMPLATES = [
+    {
+        'BACKEND': 'django.template.backends.django.DjangoTemplates',
+        'DIRS': [BASE_DIR / 'templates'],
+        'APP_DIRS': True,
+        'OPTIONS': {
+            'context_processors': [
+                'django.template.context_processors.debug',
+                'django.template.context_processors.request',
+                'django.contrib.auth.context_processors.auth',
+                'django.contrib.messages.context_processors.messages',
+            ],
+        },
+    },
+]
+
+STATIC_URL = '/static/'
+STATICFILES_DIRS = [BASE_DIR / 'static']
+
+────────────────────────────────────────
+📄 smart_recipe/urls.py
+────────────────────────────────────────
+from django.contrib import admin
+from django.urls import path, include
+from django.views.generic import RedirectView
+
+urlpatterns = [
+    path('admin/', admin.site.urls),
+    path('', include('recipes.urls')),
+    path('', RedirectView.as_view(url='/home/')),
+]
+
+────────────────────────────────────────
+📄 recipes/models.py
+────────────────────────────────────────
+from django.db import models
+from django.contrib.auth.models import User
+
+class Ingredient(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+    def __str__(self):
+        return self.name
+
+class Recipe(models.Model):
+    title = models.CharField(max_length=200)
+    description = models.TextField()
+    instructions = models.TextField()
+    prep_time = models.IntegerField(help_text="Minutes")
+    cook_time = models.IntegerField(help_text="Minutes")
+    servings = models.IntegerField()
+    cuisine = models.CharField(max_length=50, blank=True)
+    diet = models.CharField(max_length=50, blank=True)
+    author = models.ForeignKey(User, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.title
+
+class RecipeIngredient(models.Model):
+    recipe = models.ForeignKey(Recipe, related_name='ingredients_list', on_delete=models.CASCADE)
+    ingredient = models.ForeignKey(Ingredient, on_delete=models.CASCADE)
+    quantity = models.CharField(max_length=100)
+
+    def __str__(self):
+        return f"{self.quantity} {self.ingredient.name}"
+
+class PantryItem(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    ingredient = models.ForeignKey(Ingredient, on_delete=models.CASCADE)
+    quantity = models.CharField(max_length=100)
+
+    class Meta:
+        unique_together = ('user', 'ingredient')
+
+    def __str__(self):
+        return f"{self.user.username}: {self.quantity} {self.ingredient.name}"
+
+────────────────────────────────────────
+📄 recipes/admin.py
+────────────────────────────────────────
+from django.contrib import admin
+from .models import Recipe, Ingredient, RecipeIngredient, PantryItem
+
+@admin.register(Recipe)
+class RecipeAdmin(admin.ModelAdmin):
+    list_display = ('title', 'author', 'cuisine', 'diet', 'created_at')
+
+admin.site.register(Ingredient)
+admin.site.register(RecipeIngredient)
+admin.site.register(PantryItem)
+
+────────────────────────────────────────
+📄 recipes/urls.py
+────────────────────────────────────────
+from django.urls import path
+from . import views
+
+urlpatterns = [
+    path('home/', views.home, name='home'),
+    path('recipes/', views.recipe_list, name='recipe_list'),
+    path('recipes/<int:pk>/', views.recipe_detail, name='recipe_detail'),
+    path('recipes/new/', views.recipe_create, name='recipe_create'),
+    path('recipes/<int:pk>/edit/', views.recipe_update, name='recipe_update'),
+]
+
+────────────────────────────────────────
+📄 recipes/views.py
+────────────────────────────────────────
+from django.shortcuts import render, get_object_or_404, redirect
+from django.contrib.auth.decorators import login_required
+from django.contrib import messages
+from .models import Recipe, Ingredient, RecipeIngredient, PantryItem
+from django import forms
+from django.forms import modelformset_factory
+
+class RecipeForm(forms.ModelForm):
+    class Meta:
+        model = Recipe
+        fields = ['title', 'description', 'instructions', 'prep_time', 'cook_time', 'servings', 'cuisine', 'diet']
+
+class RecipeIngredientForm(forms.ModelForm):
+    ingredient_name = forms.CharField(max_length=100, label="Ingredient")
+    class Meta:
+        model = RecipeIngredient
+        fields = ['quantity']
+
+@login_required
+def home(request):
+    pantry = PantryItem.objects.filter(user=request.user)
+    recipes = Recipe.objects.filter(author=request.user)
+    pantry_names = set(p.ingredient.name for p in pantry)
+    recommended = []
+    for recipe in Recipe.objects.all():
+        recipe_ings = set(ri.ingredient.name for ri in recipe.ingredients_list.all())
+        if len(recipe_ings & pantry_names) >= 2:
+            recommended.append(recipe)
+    return render(request, 'home.html', {
+        'pantry': pantry,
+        'recipe_count': recipes.count(),
+        'recommended_recipes': recommended[:5],
+    })
+
+@login_required
+def recipe_list(request):
+    recipes = Recipe.objects.filter(author=request.user).order_by('-created_at')
+    return render(request, 'recipes/recipe_list.html', {'recipes': recipes})
+
+@login_required
+def recipe_detail(request, pk):
+    recipe = get_object_or_404(Recipe, pk=pk, author=request.user)
+    return render(request, 'recipes/recipe_detail.html', {'recipe': recipe})
+
+@login_required
+def recipe_create(request):
+    IngredientFormSet = modelformset_factory(
+        RecipeIngredient,
+        form=RecipeIngredientForm,
+        extra=3,
+        can_delete=True
+    )
+
+    if request.method == 'POST':
+        recipe_form = RecipeForm(request.POST)
+        ingredient_formset = IngredientFormSet(request.POST, prefix='ings')
+
+        if recipe_form.is_valid() and ingredient_formset.is_valid():
+            recipe = recipe_form.save(commit=False)
+            recipe.author = request.user
+            recipe.save()
+
+            for form in ingredient_formset:
+                if form.cleaned_data and not form.cleaned_data.get('DELETE', False):
+                    name = form.cleaned_data['ingredient_name'].strip().lower()
+                    if name:
+                        ing, _ = Ingredient.objects.get_or_create(name=name)
+                        RecipeIngredient.objects.create(
+                            recipe=recipe,
+                            ingredient=ing,
+                            quantity=form.cleaned_data['quantity']
+                        )
+            messages.success(request, "✅ Recipe saved!")
+            return redirect('recipe_detail', pk=recipe.pk)
+    else:
+        recipe_form = RecipeForm()
+        ingredient_formset = IngredientFormSet(queryset=RecipeIngredient.objects.none(), prefix='ings')
+
+    return render(request, 'recipes/recipe_form.html', {
+        'form': recipe_form,
+        'ingredient_formset': ingredient_formset,
+        'title': 'Add New Recipe'
+    })
+
+@login_required
+def recipe_update(request, pk):
+    recipe = get_object_or_404(Recipe, pk=pk, author=request.user)
+    IngredientFormSet = modelformset_factory(
+        RecipeIngredient,
+        form=RecipeIngredientForm,
+        extra=2,
+        can_delete=True
+    )
+
+    if request.method == 'POST':
+        recipe_form = RecipeForm(request.POST, instance=recipe)
+        ingredient_formset = IngredientFormSet(
+            request.POST,
+            queryset=RecipeIngredient.objects.filter(recipe=recipe),
+            prefix='ings'
+        )
+
+        if recipe_form.is_valid() and ingredient_formset.is_valid():
+            recipe_form.save()
+            for obj in ingredient_formset.deleted_objects:
+                obj.delete()
+            for form in ingredient_formset:
+                if form.cleaned_data and not form.cleaned_data.get('DELETE', False):
+                    name = form.cleaned_data['ingredient_name'].strip().lower()
+                    if name:
+                        ing, _ = Ingredient.objects.get_or_create(name=name)
+                        if form.instance.pk:
+                            form.instance.ingredient = ing
+                            form.instance.quantity = form.cleaned_data['quantity']
+                            form.instance.save()
+                        else:
+                            RecipeIngredient.objects.create(
+                                recipe=recipe,
+                                ingredient=ing,
+                                quantity=form.cleaned_data['quantity']
+                            )
+            messages.success(request, "✅ Recipe updated!")
+            return redirect('recipe_detail', pk=recipe.pk)
+    else:
+        recipe_form = RecipeForm(instance=recipe)
+        initial = [{'ingredient_name': ri.ingredient.name, 'quantity': ri.quantity}
+                   for ri in recipe.ingredients_list.all()]
+        ingredient_formset = IngredientFormSet(
+            queryset=RecipeIngredient.objects.filter(recipe=recipe),
+            initial=initial,
+            prefix='ings'
+        )
+
+    return render(request, 'recipes/recipe_form.html', {
+        'form': recipe_form,
+        'ingredient_formset': ingredient_formset,
+        'title': 'Edit Recipe'
+    })
+
+────────────────────────────────────────
+📄 templates/base.html
+────────────────────────────────────────
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Smart Recipe Assistant{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+    <header>
+        <nav>
+            <h1>🍳 Smart Recipe Assistant</h1>
+            <div>
+                <a href="{% url 'home' %}">Home</a> |
+                <a href="{% url 'recipe_list' %}">My Recipes</a> |
+                <a href="{% url 'recipe_create' %}">+ Add Recipe</a> |
+                <a href="/admin/">Admin</a>
+                <span style="float:right">Hello, {{ request.user.username }}!</span>
+            </div>
+        </nav>
+    </header>
+
+    <main>
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer>
+        <p>&copy; 2025 Smart Recipe Organizer</p>
+    </footer>
+</body>
+</html>
+
+────────────────────────────────────────
+📄 templates/home.html
+────────────────────────────────────────
+{% extends 'base.html' %}
+{% block title %}Home - Smart Recipes{% endblock %}
+
+{% block content %}
+<div class="container">
+    <h2>🏠 Welcome, {{ request.user.username }}!</h2>
+
+    <div class="stats">
+        <div class="stat-box">
+            <h3>My Recipes</h3>
+            <p><strong>{{ recipe_count }}</strong></p>
+        </div>
+        <div class="stat-box">
+            <h3>Pantry Items</h3>
+            <p><strong>{{ pantry|length }}</strong></p>
+        </div>
+    </div>
+
+    <h3>🛒 My Pantry</h3>
+    <ul class="pantry-list">
+        {% for item in pantry %}
+        <li>• {{ item.quantity }} {{ item.ingredient.name }}</li>
+        {% empty %}
+        <li><em>No pantry items yet.</em></li>
+        {% endfor %}
+    </ul>
+
+    <h3>💡 Recipe Ideas (based on pantry)</h3>
+    {% if recommended_recipes %}
+        <div class="grid">
+        {% for rec in recommended_recipes %}
+            <div class="card">
+                <h4>{{ rec.title }}</h4>
+                <p><small>{{ rec.cuisine }} • {{ rec.diet|default:"-" }}</small></p>
+                <a href="{% url 'recipe_detail' rec.pk %}">View →</a>
+            </div>
+        {% endfor %}
+        </div>
+    {% else %}
+        <p>🔍 Add ingredients via Admin > Pantry Items to get suggestions!</p>
+    {% endif %}
+</div>
+{% endblock %}
+
+────────────────────────────────────────
+📄 recipes/templates/recipes/recipe_list.html
+────────────────────────────────────────
+{% extends 'base.html' %}
+{% block title %}My Recipes{% endblock %}
+
+{% block content %}
+<div class="container">
+    <h2>📚 My Recipe Library ({{ recipes|length }})</h2>
+    <a href="{% url 'recipe_create' %}" class="btn">+ Add New Recipe</a>
+
+    {% if recipes %}
+        <div class="grid">
+        {% for recipe in recipes %}
+            <div class="card">
+                <h3>{{ recipe.title }}</h3>
+                <p>{{ recipe.description|truncatewords:12 }}</p>
+                <small>⏱️ {{ recipe.prep_time }}m prep • {{ recipe.cook_time }}m cook</small><br>
+                <small>{{ recipe.cuisine }} • {{ recipe.diet|default:"-" }}</small><br><br>
+                <a href="{% url 'recipe_detail' recipe.pk %}">View Details →</a>
+            </div>
+        {% endfor %}
+        </div>
+    {% else %}
+        <p>📭 No recipes yet. <a href="{% url 'recipe_create' %}">Add your first!</a></p>
+    {% endif %}
+</div>
+{% endblock %}
+
+────────────────────────────────────────
+📄 recipes/templates/recipes/recipe_detail.html
+────────────────────────────────────────
+{% extends 'base.html' %}
+{% block title %}{{ recipe.title }}{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="recipe-header">
+        <h1>{{ recipe.title }}</h1>
+        <div class="meta">By {{ recipe.author.username }} • {{ recipe.created_at|date:"M d, Y" }}</div>
+        <div class="tags">
+            {% if recipe.cuisine %}<span class="tag">{{ recipe.cuisine }}</span>{% endif %}
+            {% if recipe.diet %}<span class="tag diet">{{ recipe.diet }}</span>{% endif %}
+        </div>
+    </div>
+
+    <div class="recipe-content">
+        <div class="section">
+            <h3>📋 Ingredients ({{ recipe.servings }} servings)</h3>
+            <ul>
+                {% for ri in recipe.ingredients_list.all %}
+                <li>{{ ri.quantity }} {{ ri.ingredient.name }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+
+        <div class="section">
+            <h3>👩‍🍳 Instructions</h3>
+            <div class="instructions">{{ recipe.instructions|linebreaks }}</div>
+        </div>
+
+        <div class="time">
+            <p>⏱️ Prep: {{ recipe.prep_time }} min | Cook: {{ recipe.cook_time }} min</p>
+        </div>
+    </div>
+
+    <div class="actions">
+        <a href="{% url 'recipe_update' recipe.pk %}" class="btn">✏️ Edit</a>
+        <a href="{% url 'recipe_list' %}" class="btn outline">← Back</a>
+    </div>
+</div>
+{% endblock %}
+
+────────────────────────────────────────
+📄 recipes/templates/recipes/recipe_form.html
+────────────────────────────────────────
+{% extends 'base.html' %}
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<div class="container">
+    <h2>{{ title }}</h2>
+
+    <form method="post">
+        {% csrf_token %}
+        <h3>📝 Recipe Info</h3>
+        {{ form.as_p }}
+
+        <h3>🥬 Ingredients</h3>
+        {{ ingredient_formset.management_form }}
+        {% for form in ingredient_formset %}
+        <div class="ingredient-row">
+            {{ form.id }}
+            {{ form.ingredient_name.label_tag }} {{ form.ingredient_name }}
+            {{ form.quantity.label_tag }} {{ form.quantity }}
+            {% if ingredient_formset.can_delete %}
+                {{ form.DELETE }} Delete
+            {% endif %}
+        </div>
+        {% endfor %}
+
+        <button type="submit" class="btn">💾 Save Recipe</button>
+        <a href="{% url 'recipe_list' %}" class="btn outline">Cancel</a>
+    </form>
+</div>
+{% endblock %}
+
+────────────────────────────────────────
+📄 static/css/style.css
+────────────────────────────────────────
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    line-height: 1.6;
+    color: #333;
+    background: #f8f9fa;
+}
+header {
+    background: #2c3e50;
+    color: white;
+    padding: 1rem 2rem;
+}
+nav { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+nav a { color: #ecf0f1; text-decoration: none; margin: 0 0.8rem; }
+nav a:hover { text-decoration: underline; }
+
+main { padding: 1.5rem; }
+.container { max-width: 900px; margin: 0 auto; }
+
+.alert {
+    background: #d4edda;
+    color: #155724;
+    padding: 1rem;
+    margin-bottom: 1rem;
+    border-radius: 4px;
+    border: 1px solid #c3e6cb;
+}
+
+.btn {
+    display: inline-block;
+    background: #3498db;
+    color: white;
+    padding: 0.6rem 1.2rem;
+    border-radius: 4px;
+    text-decoration: none;
+    margin: 0.3rem 0.2rem;
+}
+.btn:hover { background: #2980b9; }
+.btn.outline {
+    background: transparent;
+    border: 1px solid #3498db;
+    color: #3498db;
+}
+
+.card {
+    background: white;
+    border-radius: 8px;
+    padding: 1.2rem;
+    margin-bottom: 1rem;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 1.2rem;
+}
+
+.pantry-list { list-style: none; }
+.stat-box {
+    background: white;
+    padding: 1rem;
+    border-radius: 6px;
+    text-align: center;
+    margin: 0.5rem;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+
+.tag {
+    display: inline-block;
+    background: #e0e0e0;
+    padding: 0.2rem 0.6rem;
+    border-radius: 12px;
+    font-size: 0.85rem;
+    margin-right: 0.4rem;
+}
+.tag.diet { background: #d5f5e3; color: #27ae60; }
+
+.ingredient-row {
+    background: #f1f8ff;
+    padding: 0.8rem;
+    margin: 0.6rem 0;
+    border-radius: 4px;
+}
+form label { display: inline-block; width: 100px; font-weight: bold; }
+form input, form textarea {
+    width: 100%;
+    max-width: 400px;
+    padding: 0.4rem;
+    margin: 0.3rem 0;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+}
+
+.recipe-header h1 { margin-bottom: 0.3rem; }
+.meta { color: #7f8c8d; font-size: 0.9rem; margin-bottom: 0.5rem; }
+.instructions { white-space: pre-wrap; }
+
+footer {
+    text-align: center;
+    padding: 1.5rem;
+    color: #7f8c8d;
+    border-top: 1px solid #eee;
+}

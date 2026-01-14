@@ -1,0 +1,15 @@
+HOW TO RUN THE APP (Takes < 2 minutes)
+
+1. Extract this ZIP.
+2. Open terminal in 'source_code' folder.
+3. Run:
+   python -m venv venv
+   venv\Scripts\activate
+   pip install -r requirements.txt
+   python manage.py migrate
+   python manage.py createsuperuser  → Use: admin / admin123
+   python manage.py runserver
+
+4. Open: http://127.0.0.1:8000/admin/ → login → then go to /home/
+
+✅ All features work: pantry, recipe suggestions, add/edit recipes.

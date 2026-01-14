@@ -1,0 +1,36 @@
+{% load static %}   <!-- ✅ ADD THIS LINE AT THE VERY TOP -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>{% block title %}Smart Recipes{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+    <header style="background:#2c3e50;color:white;padding:1rem">
+        <h1>🍳 Smart Recipe Assistant</h1>
+        <div>
+            <a href="{% url 'home' %}" style="color:white;margin-right:1rem">Home</a>
+            <a href="{% url 'recipe_list' %}" style="color:white;margin-right:1rem">My Recipes</a>
+            <a href="{% url 'recipe_create' %}" style="color:white;margin-right:1rem">+ Add Recipe</a>
+            <a href="/admin/" style="color:white">Admin</a>
+            <span style="float:right">Hello, {{ request.user.username }}!</span>
+        </div>
+    </header>
+
+    <main style="padding:2rem;max-width:800px;margin:0 auto">
+        {% if messages %}
+            {% for message in messages %}
+                <div style="background:#d4edda;padding:1rem;margin-bottom:1rem;border-radius:4px;color:#155724">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endif %}
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer style="text-align:center;margin-top:2rem;color:#7f8c8d">
+        <p>&copy; 2025 Smart Recipe Organizer</p>
+    </footer>
+</body>
+</html>
